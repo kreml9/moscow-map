@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Москва GF Map + Photos</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+  #map { height: 100vh; width: 100%; }
+
+  .leaflet-popup-content-wrapper { border-radius: 12px !important; padding: 0 !important; overflow: hidden; }
+  .leaflet-popup-content { margin: 0 !important; width: min(340px, calc(100vw - 60px)) !important; }
+
+  .photo-gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; background: #111; height: 220px; }
+  .photo-gallery::-webkit-scrollbar { height: 6px; }
+  .photo-gallery::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.5); border-radius: 3px; }
+  .photo-gallery img { scroll-snap-align: start; height: 220px; min-width: 240px; max-width: 400px; object-fit: cover; flex-shrink: 0; cursor: pointer; transition: opacity 0.15s; background: #222; }
+  .photo-gallery img:hover { opacity: 0.85; }
+  .photo-loading { height: 220px; display: flex; align-items: center; justify-content: center; background: #1a1a2e; color: #888; font-size: 14px; width: 100%; }
+  .photo-empty { height: 80px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: #99a; font-size: 13px; width: 100%; flex-direction: column; gap: 6px; }
+  .photo-empty a { color: #60a5fa; text-decoration: none; font-size: 13px; }
+  .photo-empty a:hover { text-decoration: underline; }
+  .photo-count { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); color: white; font-size: 11px; padding: 2px 8px; border-radius: 10px; pointer-events: none; z-index: 10; }
+
+  .popup-body { padding: 12px 14px 14px; }
+  .popup-name { font-weight: 700; font-size: 15px; line-height: 1.3; }
+  .popup-kr { font-weight: 400; font-size: 13px; color: #666; }
+  .popup-type { color: #888; font-size: 12px; margin-top: 2px; }
+  .popup-info { font-size: 13px; margin-top: 6px; line-height: 1.4; }
+  .popup-hours { color: #059669; font-size: 12px; margin-top: 4px; }
+  .popup-warn { color: #dc2626; font-size: 12px; margin-top: 2px; }
+  .popup-addr { color: #999; font-size: 11px; margin-top: 4px; }
+  .popup-dur { color: #7c3aed; font-size: 12px; margin-top: 2px; }
+  .popup-naver { display: inline-block; margin-top: 8px; padding: 5px 12px; background: #4285F4; color: white; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .popup-naver:hover { background: #3367d6; }
+
+  .legend { background: white; padding: 10px 14px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.15); font-size: 13px; max-height: 65vh; overflow-y: auto; }
+  .legend-title { font-weight: 700; font-size: 15px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+  .legend-toggle { display: none; background: none; border: none; font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .legend-body { }
+  .legend-body.collapsed { display: none; }
+  .filter-btn { cursor: pointer; padding: 3px 0; display: flex; align-items: center; gap: 6px; transition: opacity 0.15s; }
+  .filter-btn:hover { opacity: 0.7; }
+  .filter-btn.off { opacity: 0.35; text-decoration: line-through; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  @media (max-width: 600px) {
+    .legend { max-height: 50vh; padding: 8px 10px; font-size: 12px; max-width: 200px; }
+    .legend-toggle { display: inline-block; }
+    .filter-btn { padding: 6px 0; min-height: 32px; }
+    .dot { width: 12px; height: 12px; }
+    .popup-body { padding: 10px 12px 12px; }
+    .popup-name { font-size: 14px; }
+    .popup-info { font-size: 12px; }
+    .fs-nav { width: 44px; height: 60px; font-size: 28px; }
+    .fs-prev { left: 6px; }
+    .fs-next { right: 6px; }
+    .fs-close { top: 10px; right: 12px; font-size: 28px; }
+    .photo-gallery { height: 180px; }
+    .photo-gallery img { height: 180px; min-width: 200px; }
+  }
+
+  .fullscreen-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 10000; align-items: center; justify-content: center; flex-direction: column; }
+  .fullscreen-overlay.active { display: flex; }
+  .fullscreen-overlay img { max-width: 92vw; max-height: 85vh; object-fit: contain; border-radius: 4px; user-select: none; }
+  .fs-counter { color: rgba(255,255,255,0.7); font-size: 14px; margin-top: 12px; }
+  .fs-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,0.15); border: none; color: white; font-size: 36px; width: 50px; height: 70px; cursor: pointer; border-radius: 8px; transition: background 0.15s; z-index: 10001; }
+  .fs-nav:hover { background: rgba(255,255,255,0.3); }
+  .fs-prev { left: 16px; }
+  .fs-next { right: 16px; }
+  .fs-close { position: absolute; top: 16px; right: 20px; background: none; border: none; color: rgba(255,255,255,0.7); font-size: 32px; cursor: pointer; z-index: 10001; }
+  .fs-close:hover { color: white; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="fullscreen-overlay" id="fs" onclick="if(event.target===this)closeFs()">
+  <button class="fs-close" onclick="closeFs()">✕</button>
+  <button class="fs-nav fs-prev" onclick="event.stopPropagation();fsNav(-1)">‹</button>
+  <img id="fs-img">
+  <button class="fs-nav fs-next" onclick="event.stopPropagation();fsNav(1)">›</button>
+  <div class="fs-counter" id="fs-counter"></div>
+</div>
+
+<script>
+const map = L.map('map').setView([55.7558, 37.6176], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+
+const C = {
+  gf_ded: '#16a34a',
+  gf_opt: '#3b82f6',
+  gf_risky: '#dc2626',
+};
+const CAT = {
+  gf_ded: {n: '🏆 100% Dedicated GF (сертифицированные)', e: '🏆'},
+  gf_opt: {n: '🍽️ GF-опции верифицированные', e: '🍽️'},
+  gf_risky: {n: '⚠️ Risky / Unsafe — не для целиакии', e: '⚠️'},
+};
+
+const layers = {};
+Object.keys(CAT).forEach(k => { layers[k] = L.layerGroup().addTo(map); });
+
+function mkIcon(color, emoji) {
+  const size = 30;
+  const fs = 15;
+  const border = '2.5px solid white';
+  const shadow = '0 2px 6px rgba(0,0,0,0.3)';
+  return L.divIcon({
+    className: '',
+    html: `<div style="width:${size}px;height:${size}px;background:${color};border:${border};border-radius:50%;box-shadow:${shadow};display:flex;align-items:center;justify-content:center;font-size:${fs}px;line-height:1;">${emoji}</div>`,
+    iconSize: [size,size], iconAnchor: [size/2,size/2], popupAnchor: [0,-size/2-2]
+  });
+}
+
+const photoCache = {};
+
+async function fetchPhotos(lat, lng, name, searchQuery, krName) {
+  const key = searchQuery || name;
+  if (photoCache[key]) return photoCache[key];
+
+  const urls = [];
+  const seen = new Set();
+
+  const junk = /\b(map|logo|icon|diagram|plan|stamp|flag|seal|coat.of.arms|signing|certificate|svg|ticket|layout|floor.plan|route|schema|emblem|badge)\b/i;
+
+  function parse(data) {
+    if (!data.query || !data.query.pages) return;
+    Object.values(data.query.pages).forEach(p => {
+      if (p.imageinfo) {
+        const ii = p.imageinfo[0];
+        const title = p.title || '';
+        const isJunk = junk.test(title) || ii.mime === 'image/svg+xml' || (ii.thumburl && ii.thumburl.includes('.svg'));
+        if (ii.mime && ii.mime.startsWith('image/') && ii.thumburl && !seen.has(ii.thumburl) && !isJunk) {
+          seen.add(ii.thumburl);
+          urls.push({ thumb: ii.thumburl, full: ii.url });
+        }
+      }
+    });
+  }
+
+  async function search(query, limit) {
+    try {
+      const q = encodeURIComponent(query);
+      const r = await fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${q}&gsrlimit=${limit}&gsrnamespace=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=200&format=json&origin=*`);
+      return await r.json();
+    } catch(e) { return {}; }
+  }
+
+  const promises = [search(searchQuery || name, 12)];
+  if (krName) promises.push(search(krName, 8));
+  promises.push(fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat}|${lng}&ggsradius=500&ggslimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=200&format=json&origin=*`).then(r=>r.json()).catch(()=>({})));
+
+  const results = await Promise.all(promises);
+  results.forEach(d => parse(d));
+
+  photoCache[key] = urls.slice(0, 12);
+  return photoCache[key];
+}
+
+let fsPhotos = [];
+let fsIndex = 0;
+
+function openFull(url) {
+  const gallery = document.querySelector('.photo-gallery');
+  if (gallery) {
+    fsPhotos = Array.from(gallery.querySelectorAll('img')).map(img => {
+      const onclick = img.getAttribute('onclick') || '';
+      const match = onclick.match(/openFull\('([^']+)'\)/);
+      return match ? match[1] : img.src;
+    });
+    fsIndex = fsPhotos.indexOf(url);
+    if (fsIndex === -1) fsIndex = 0;
+  } else {
+    fsPhotos = [url];
+    fsIndex = 0;
+  }
+  showFsPhoto();
+  document.getElementById('fs').classList.add('active');
+}
+
+function showFsPhoto() {
+  document.getElementById('fs-img').src = fsPhotos[fsIndex];
+  document.getElementById('fs-counter').textContent = `${fsIndex + 1} / ${fsPhotos.length}  ←→`;
+}
+
+function fsNav(dir) {
+  fsIndex = (fsIndex + dir + fsPhotos.length) % fsPhotos.length;
+  showFsPhoto();
+}
+
+function closeFs() {
+  document.getElementById('fs').classList.remove('active');
+}
+
+document.addEventListener('keydown', (e) => {
+  const fs = document.getElementById('fs');
+  if (!fs.classList.contains('active')) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); fsNav(1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); fsNav(-1); }
+  else if (e.key === 'Escape') { closeFs(); }
+});
+
+function add(cat, lat, lng, name, kr, type, info, hours, warn, addr, search, dur) {
+  const ic = mkIcon(C[cat], CAT[cat].e);
+  const marker = L.marker([lat, lng], {icon: ic}).addTo(layers[cat]);
+  const sq = search || name;
+
+  marker.on('mouseover', () => { fetchPhotos(lat, lng, name, sq, kr); });
+
+  marker.on('click', async function() {
+    marker.unbindPopup();
+    marker.bindPopup(`<div class="photo-loading">📷 Загрузка...</div>`, {maxWidth: 340, minWidth: 340}).openPopup();
+
+    const photos = await fetchPhotos(lat, lng, name, sq, kr);
+
+    let html = '';
+    if (photos.length > 0) {
+      html += `<div style="position:relative"><div class="photo-gallery">`;
+      photos.forEach(p => {
+        html += `<img src="${p.thumb}" decoding="async" onclick="event.stopPropagation();openFull('${p.full}')" alt="photo">`;
+      });
+      html += `</div><div class="photo-count">${photos.length} фото — свайп →</div></div>`;
+    } else {
+      html += `<div class="photo-empty">📷 Фото в открытых источниках нет</div>`;
+    }
+    html += `<div class="popup-body">`;
+    html += `<div class="popup-name">${CAT[cat].e} ${name} <span class="popup-kr">${kr||''}</span></div>`;
+    html += `<div class="popup-type">${type}</div>`;
+    if (info) html += `<div class="popup-info">${info}</div>`;
+    if (hours) html += `<div class="popup-hours">🕐 ${hours}</div>`;
+    if (dur) html += `<div class="popup-dur">⏱️ ${dur}</div>`;
+    if (warn) html += `<div class="popup-warn">⚠️ ${warn}</div>`;
+    if (addr) html += `<div class="popup-addr" style="cursor:pointer" onclick="navigator.clipboard.writeText('${addr}');this.innerHTML='✅ Скопировано!';setTimeout(()=>this.innerHTML='📍 ${addr}',1500)">📍 ${addr}</div>`;
+    html += `<a class="popup-naver" href="https://www.google.com/maps/search/${encodeURIComponent(name + ', ' + (addr||'') + ', Москва')}" target="_blank">🗺️ Открыть в Google Maps</a>`;
+    html += `</div>`;
+
+    marker.getPopup().setContent(html);
+    marker.getPopup().update();
+  });
+}
+
+const legend = L.control({position: 'topright'});
+legend.onAdd = () => {
+  const div = L.DomUtil.create('div', 'legend');
+  const isMobile = window.innerWidth <= 600;
+  const collapsed = isMobile ? ' collapsed' : '';
+  const arrow = isMobile ? '▶' : '▼';
+  let html = `<div class="legend-title">🇷🇺 Москва GF <button class="legend-toggle" onclick="toggleLegend()">${arrow}</button></div><div class="legend-body${collapsed}" id="legend-body"><div style="font-size:11px;color:#888;margin-bottom:8px">Клик → фото + детали<br>Свайп → ещё фото<br>Клик адрес → копировать</div>`;
+  Object.entries(CAT).forEach(([k, v]) => {
+    html += `<div class="filter-btn" id="fb-${k}" onclick="toggle('${k}')"><span class="dot" style="background:${C[k]}"></span>${v.n}</div>`;
+  });
+  html += `<div style="margin-top:8px;font-size:11px;color:#aaa">${Object.values(layers).reduce((s,l)=>s+l.getLayers().length,0)} мест</div></div>`;
+  div.innerHTML = html;
+  return div;
+};
+legend.addTo(map);
+
+window.toggle = function(k) {
+  const btn = document.getElementById(`fb-${k}`);
+  if (map.hasLayer(layers[k])) { map.removeLayer(layers[k]); btn.classList.add('off'); }
+  else { map.addLayer(layers[k]); btn.classList.remove('off'); }
+};
+
+window.toggleLegend = function() {
+  const body = document.getElementById('legend-body');
+  const btn = document.querySelector('.legend-toggle');
+  body.classList.toggle('collapsed');
+  btn.textContent = body.classList.contains('collapsed') ? '▶' : '▼';
+};
+
+(function() {
+  const fsEl = document.getElementById('fs');
+  let touchStartX = 0;
+  let touchStartY = 0;
+  fsEl.addEventListener('touchstart', function(e) {
+    touchStartX = e.changedTouches[0].screenX;
+    touchStartY = e.changedTouches[0].screenY;
+  }, {passive: true});
+  fsEl.addEventListener('touchend', function(e) {
+    const dx = e.changedTouches[0].screenX - touchStartX;
+    const dy = e.changedTouches[0].screenY - touchStartY;
+    if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx)) return;
+    if (dx < 0) fsNav(1);
+    else fsNav(-1);
+  }, {passive: true});
+})();
+
+// === МЕСТА ===
+
+// ═══ DED_100 (100% dedicated GF, сертифицированные) — 8 мест ═══
+
+add('gf_ded', 55.774534, 37.578494, 'NOSUGAR Bakery', 'NOSUGAR Грузинский вал', 'Сертификат «Перечёркнутый колос» 🏆', 'Единственное в Москве сертифицированное кафе без глютена. Завтраки, десерты, закуски, горячее, блины. Рейтинг 4.3 на 2GIS (32 отзыва).', 'Пн-Пт 09:00-21:00, Сб-Вс 10:00-22:00', '', 'Грузинский вал, 11с4, Москва', 'NOSUGAR Bakery Moscow', '1-2 ч');
+add('gf_ded', 55.727436, 37.567672, 'NOSUGAR Bakery (Усачевский рынок)', 'NOSUGAR Усачева', 'Сертификат «Перечёркнутый колос» 🏆', 'Вторая точка NOSUGAR в Усачевском рынке. Тот же сертификат. Все блюда без глютена.', 'Вс-Чт 10:00-22:00, Пт-Сб 10:00-23:00', '', 'Усачевский рынок, ул. Усачева 26, Москва', 'NOSUGAR Bakery Usachevsky Market', '1 ч');
+add('gf_ded', 55.7727, 37.6819, 'Культурный код (Бауманская)', 'Культурный код', 'Сертификат «Перечёркнутый колос» 🏆 (цех)', 'Сертификат на кондитерский цех. Кафе 2GIS 4.6★/17 оценок. Уточнять протоколы по горячим блюдам.', 'Пн-Пт 08:00-23:00, Сб-Вс 09:00-00:00', 'Сертификат только на кондитерский цех', 'ул. Бауманская, 58/25с1, Москва', 'Культурный код кафе Бауманская', '1-1.5 ч');
+add('gf_ded', 55.775942, 37.595788, 'Культурный код (Чаянова)', 'Культурный код', 'Сертификат «Перечёркнутый колос» 🏆 (цех)', 'Вторая точка. Яндекс 4.5★/700 отзывов. Сертификат на кондитерский цех.', 'Пн-Пт 08:00-23:00, Сб-Вс 09:00-00:00', 'Сертификат только на кондитерский цех', 'ул. Чаянова, 12, Москва', 'Культурный код кафе Чаянова', '1-1.5 ч');
+add('gf_ded', 55.754298, 37.735562, 'Marimelkón (Перово)', 'Marimelkon', '100% GF заказные торты', 'Без глютена, лактозы, белого сахара, яиц. Заказные торты и десерты. 2GIS 3.9★/12 отзывов.', 'Ежедневно 10:00-19:00', '', 'шоссе Энтузиастов, 34, Streamline Plaza', 'Marimelkon Moscow Entuziastov', '30-45 мин');
+add('gf_ded', 55.749882, 37.537864, 'Marimelkón (Москва-Сити)', 'Marimelkon', '100% GF заказные торты', 'Вторая точка Marimelkón в Москва-Сити, цокольный этаж. Без глютена/лактозы/сахара/яиц.', 'Пн-Пт 10:00-20:00, Сб 11:00-20:00', '', 'Пресненская наб., 12, этаж -1', 'Marimelkon Moscow City', '30-45 мин');
+add('gf_ded', 55.692694, 37.574469, 'Лён & Гречка (60-летия Октября)', 'Лён и Гречка', '100% GF хлеб из зелёной гречки', 'GF-хлеб из зелёной гречки, экспортируется в Великобританию. Яндекс 4.5★/152 отзыва. Вход со стороны Черемушкинского проезда.', 'Ежедневно 10:00-20:00', '', 'просп. 60-летия Октября, 10А, Москва', 'Лён и Гречка Академическая', '30-45 мин');
+add('gf_ded', 55.727436, 37.567672, 'Лён & Гречка (Усачевский рынок)', 'Лён и Гречка', '100% GF хлеб', 'Вторая точка на рынке. ⚠️ рейтинг 3.7★ — есть жалобы на качество.', 'Пн-Чт,Вс 08:00-22:00, Пт-Сб 08:00-23:00', 'Рейтинг 3.7 — жалобы на качество', 'Усачевский рынок, ул. Усачева 26', 'Лен Гречка Усачевский рынок', '30 мин');
+
+// ═══ OPT — GF-опции верифицированные — 45 мест ═══
+
+// Премиум-тир (где целиаки ели безопасно)
+add('gf_opt', 55.761944, 37.611906, 'КМ 20', 'KM20', 'Единственное в Москве с полным GF-меню', 'Пицца, паста, бургеры, десерты — всё GF с пометками. Ресторан на 3 этаже концепт-стора. Высокий чек ~3000+ ₽.', 'Ежедневно 11:00-23:00', '', 'Столешников пер., 2с1 (3 этаж)', 'KM20 Столешников', '1.5-2 ч');
+add('gf_opt', 55.77582, 37.5856, 'Saperavi Cafe (Тверская)', 'Saperavi', 'GF-хачапури и хинкали', 'Первые в Москве с GF-хачапури и хинкали. FMGF safety 4/5, Яндекс 4.9★/4789. GF упакован отдельно.', 'Ежедневно 12:00-24:00', 'Не dedicated — уточнять про общую кухню', '1-я Тверская-Ямская, 27', 'Saperavi Cafe Tverskaya', '1.5-2 ч');
+add('gf_opt', 55.75882, 37.64087, 'Saperavi Cafe (Покровка)', 'Saperavi', 'GF-хачапури и хинкали', 'Флагман сети. 2GIS 4.8★/4890. В часы пик ожидание до 40 минут.', 'Вс-Чт 11:00-00:00, Пт-Сб 11:00-03:00', 'Очередь в часы пик', 'ул. Покровка, 5с5', 'Saperavi Cafe Pokrovka', '1.5-2 ч');
+add('gf_opt', 55.65025, 37.74584, 'Saperavi Cafe (Марьино)', 'Saperavi', 'GF-хачапури и хинкали', 'Периферийный филиал. Люблинская район.', 'Ежедневно', '', 'Люблинская ул., 165', 'Saperavi Cafe Lublinskaya', '1.5 ч');
+add('gf_opt', 55.70704, 37.45704, 'Saperavi Cafe (Кунцевский)', 'Saperavi', 'GF-хачапури и хинкали', 'В ТЦ Kvartal W, Кунцевский район.', 'Ежедневно', '', 'Аминьевское шоссе, 6 (ТЦ Kvartal W)', 'Saperavi Cafe Kvartal W', '1.5 ч');
+add('gf_opt', 55.76374, 37.60491, 'Кафе Пушкинъ', 'Cafe Pushkin', 'GF-опции, celiac felt safe', 'Seafood, десерты, GF-позиции. Работает с 1999. Celiac "felt safe" с русской картой. 2GIS 4.6★.', 'Круглосуточно', 'Высокий чек ~$45 за блюдо', 'Тверской бульвар, 26А', 'Cafe Pushkin Moscow', '2-3 ч');
+add('gf_opt', 55.76051, 37.61988, 'Buro TSUM', 'Buro TSUM', 'GREEN BREAKFAST GF-меню', 'Отдельное GF-меню GREEN BREAKFAST. Панорамный ресторан на 5 эт. ЦУМ. Michelin-recommended.', 'Ежедневно 10:00-00:00 (кухня до 23)', 'Высокий чек 7-10к на двоих', 'ул. Петровка, 2 (5 этаж ЦУМ)', 'Buro TSUM Moscow', '2 ч');
+add('gf_opt', 55.76257, 37.5996, 'Циники (Cynic Vegan)', 'Cynics', 'Веган, большинство позиций GF', 'Настоящий рай для целиакии. Good Place 2025. 5.0★/603 отзыва. Веган-бистро.', 'Пн-Чт,Вс 10:00-22:00, Пт-Сб 10:00-23:00', '', 'Богословский пер., 8/15с1', 'Cynic Vegan Bistro Moscow', '1.5 ч');
+add('gf_opt', 55.76203, 37.59859, 'Max\'s beef for Money', 'Maxs beef', 'GF-меню (десерты, фри)', 'Стейк-хаус. FMGF 5★ но 1 отзыв 7-летней давности — уточнять актуальность.', 'Ежедневно', '⚠️ Отзывы устаревшие', 'Большой Козихинский пер., 4', 'Maxs beef for Money', '1.5-2 ч');
+add('gf_opt', 55.75037, 37.57122, 'Без рецепта', 'Bez Retsepta', 'Деликатное питание (без глютена/лактозы/сахара)', 'Концепция деликатного питания. Пескетарианство. GF-десерты. ⚠️ разброс оценок 2.9-4.4.', 'Пн-Чт 08-22, Пт 08-23, Сб-Вс 10-23/22', 'Разброс оценок — уточнять', 'Кутузовский пр., 1/7', 'Без рецепта Кутузовский', '1-1.5 ч');
+add('gf_opt', 55.76872, 37.6229, 'Probka на Цветном', 'Probka Tsvetnoy', 'GF-паста по запросу', 'Ресторан Арама Мнацаканова. Итальянская кухня.', 'Ежедневно', 'Общая кухня с мукой', 'Цветной бульвар, 2 (Легенда Цветного)', 'Probka Novikov Tsvetnoy', '2 ч');
+add('gf_opt', 55.76229, 37.60385, 'Loona Moscow', 'Loona', 'Пицца на миндальном/цветном тесте', 'Итальянский ресторан с дровяной печью. Кето-friendly.', 'Ежедневно', 'Общая печь с пшеничным тестом', 'Тверской бульвар, 24с1', 'Loona Moscow Tverskoy', '1.5 ч');
+add('gf_opt', 55.76323, 37.59467, 'Maritozzo', 'Maritozzo', 'GF-паста (макарончини), пицца, торты', 'Итальянский ресторан на Патриарших. Домашние безглютеновые макарончини, пицца, торты Альба и Капрезе.', 'Ежедневно', 'Общая кухня', 'Малая Бронная, 24с1', 'Maritozzo Moscow Patriki', '1.5-2 ч');
+
+// Pinzeria by Bontempi (сеть)
+add('gf_opt', 55.745, 37.60264, 'Pinzeria by Bontempi (Волхонка)', 'Pinzeria', 'Пинца на GF-тесте по запросу', 'Раздел GF на сайте pinzeria.ru. GF-пинца, GF-торты. 2GIS 4.2★/95 отзывов.', 'Пн-Чт,Вс 11-23, Пт-Сб 12-24', 'Общая кухня', 'ул. Волхонка, 16', 'Pinzeria by Bontempi Volkhonka', '1.5 ч');
+add('gf_opt', 55.73181, 37.6443, 'Pinzeria by Bontempi (Шлюзовая)', 'Pinzeria', 'Пинца на GF-тесте по запросу', 'Та же сеть. GF-раздел на сайте.', 'Ежедневно', 'Общая кухня', 'Шлюзовая наб., 4', 'Pinzeria by Bontempi Shlyuzovaya', '1.5 ч');
+add('gf_opt', 55.72756, 37.56741, 'Pinzeria by Bontempi (Усачёвский)', 'Pinzeria', 'Пинца на GF-тесте по запросу', 'Филиал на Усачевском рынке.', 'Ежедневно', 'Общая кухня', 'ул. Усачёва, 26', 'Pinzeria by Bontempi Usachevsky', '1.5 ч');
+add('gf_opt', 55.76697, 37.62453, 'Pinzeria by Bontempi (Рождественский)', 'Pinzeria', 'Пинца на GF-тесте по запросу', 'Филиал на Рождественском бульваре.', 'Ежедневно', 'Общая кухня', 'Рождественский бульвар, 1', 'Pinzeria by Bontempi Rozhdestvenskiy', '1.5 ч');
+add('gf_opt', 55.74603, 37.60231, 'Pinzeria by Bontempi (Б. Знаменский)', 'Pinzeria', 'Пинца на GF-тесте по запросу', 'Филиал рядом с Волхонкой (70 м).', 'Ежедневно', 'Общая кухня', 'Большой Знаменский пер., 2-3', 'Pinzeria by Bontempi Znamensky', '1.5 ч');
+
+// Correa's (сеть)
+add('gf_opt', 55.73634, 37.62275, 'Correa\'s (Б. Ордынка)', 'Correas', 'Десерты без муки', 'Банановый и шоколадный торт без муки. Средиземноморская кухня. Многие блюда натурально GF.', 'Ежедневно', 'Нет маркировки GF в основном меню', 'Большая Ордынка, 40', 'Correas restaurant Ordynka', '1-1.5 ч');
+add('gf_opt', 55.76766, 37.57939, 'Correa\'s (Б. Грузинская)', 'Correas', 'Десерты без муки', 'Те же безмучные торты + средиземноморская кухня.', 'Ежедневно', '', 'Большая Грузинская, 32/34с3', 'Correas Bolshaya Gruzinskaya', '1-1.5 ч');
+add('gf_opt', 55.73487, 37.64251, 'Correa\'s (Садовническая)', 'Correas', 'Десерты без муки', 'Google Maps не имеет отдельного листинга — уточнить актуальность.', 'Уточнять', 'NEED_VERIFY — проверить что работает', 'Садовническая ул., 82с2', 'Correas Sadovnicheskaya', '1-1.5 ч');
+add('gf_opt', 55.76652, 37.58896, 'Correa\'s (Красина)', 'Correas', 'Десерты без муки', 'БЦ Полюс. Те же GF-десерты.', 'Ежедневно', '', 'ул. Красина, 3с1 (БЦ Полюс)', 'Correas Krasina Moscow', '1-1.5 ч');
+
+// Кофемания (сеть — 37+ точек, показываем топ)
+add('gf_opt', 55.75216, 37.58855, 'Кофемания (Новый Арбат)', 'Kofemaniya', 'GF-десерты: бисквит, дакуаз, кето-чизкейк', 'GF только десерты. Общая кухня — для целиакии только напитки и помеченные десерты.', 'Ежедневно', 'Только GF-десерты, не основное меню', 'Новый Арбат, 19', 'Coffeemania New Arbat', '45 мин');
+add('gf_opt', 55.75639, 37.60494, 'Кофемания (Б. Никитская)', 'Kofemaniya', 'GF-десерты', 'Филиал у МГК им. Чайковского.', 'Ежедневно', 'Только GF-десерты', 'Большая Никитская, 13', 'Coffeemania Nikitskaya', '45 мин');
+add('gf_opt', 55.76663, 37.6224, 'Кофемания (Трубная)', 'Kofemaniya', 'GF-десерты', 'В ТЦ Галерея Неглинная.', 'Ежедневно', 'Только GF-десерты', 'Трубная площадь, 2', 'Coffeemania Trubnaya', '45 мин');
+add('gf_opt', 55.7546, 37.6216, 'Кофемания (Красная площадь)', 'Kofemaniya', 'GF-десерты', 'В ГУМе.', 'Ежедневно', 'Только GF-десерты', 'Красная площадь, 3', 'Coffeemania Red Square', '45 мин');
+add('gf_opt', 55.75861, 37.62652, 'Кофемания (М. Черкасский)', 'Kofemaniya', 'GF-десерты', 'Филиал у Лубянки.', 'Ежедневно', 'Только GF-десерты', 'Малый Черкасский пер., 2', 'Coffeemania Cherkassky', '45 мин');
+
+// Средний тир
+add('gf_opt', 55.76211, 37.59182, 'Refresh', 'Refresh Moscow', 'Healthy GF-опции', 'Cauliflower Risotto, Bowl Dragon, GF-десерты. Sugar-free и vegan.', 'Ежедневно', 'Не dedicated', 'ул. Спиридоновка, 26', 'Refresh cafe Spiridonovka', '1 ч');
+add('gf_opt', 55.76, 37.60159, 'Niqa patisserie', 'Niqa', 'Французские GF-макаруны и десерты', 'Французская патиссери с GF-позициями.', 'Ежедневно', 'Кондитерская — CC-риск', 'Тверской бульвар, 14 стр.5', 'Niqa patisserie Tverskoy', '45 мин');
+add('gf_opt', 55.76103, 37.64358, 'Avocado Cafe', 'Avocado', 'Вегетарианское + raw + GF', 'Вегетарианское кафе с 23-летней историей. Фалафель, салаты, raw-десерты.', 'Ежедневно', '', 'Чистопрудный бульвар, 12/2', 'Avocado Cafe Chistoprudny', '1 ч');
+add('gf_opt', 55.76378, 37.59575, 'Angel Cakes (Патрики)', 'Angel Cakes', 'GF-десерты без рафинированного сахара', 'Алина Тютькова — ЗОЖ-концепция. 2GIS 3.7★/96 отзывов.', 'Ежедневно 8:30-22:30', '', 'Большой Козихинский пер., 15', 'Angel Cakes Kozihinsky', '45 мин');
+add('gf_opt', 55.75142, 37.53566, 'Angel Cakes — City', 'Angel Cakes City', 'GF-десерты', 'Вторая точка Angel Cakes в Neva Towers.', 'Ежедневно 9:00-21:00', '', '1-й Красногвардейский пр., 22с2 (Neva Towers)', 'Angel Cakes Neva Towers', '45 мин');
+add('gf_opt', 55.76233, 37.59557, 'Quidi (Патрики)', 'Quidi', 'GF-брауни (новинка 2024)', 'Кондитерская на Патриарших.', 'Ежедневно', '', 'Малая Бронная, 20с1', 'Quidi Malaya Bronnaya', '30 мин');
+add('gf_opt', 55.75313, 37.59961, 'Quidi (Новый Арбат)', 'Quidi', 'GF-брауни', 'Вторая точка.', 'Ежедневно', '', 'Новый Арбат, 15', 'Quidi Novy Arbat', '30 мин');
+add('gf_opt', 55.83814, 37.62083, 'Cafeteria de Madre', 'Cafeteria de Madre', 'Пекарня-кафе (новинка 30.09.2025)', 'На территории ВДНХ, павильон 40. GF-акцент не явный — уточнить.', 'Ежедневно', 'GF-уровень уточнить', 'пр. Мира, 119, павильон 40 (ВДНХ)', 'Cafeteria de Madre VDNH', '1 ч');
+add('gf_opt', 55.79029, 37.53089, 'Boolki', 'Boolki', 'Vegan булкерия, GF-опции', 'В ТЦ Авиапарк, 3 этаж Trend Island. Веганская сеть булок Dobraw by СИЛА.', 'Ежедневно', '', 'ТЦ Авиапарк, Ходынский бул., 4 (3 эт.)', 'Boolki Aviapark', '30 мин');
+add('gf_opt', 55.73712, 37.62578, 'Holi Yoga & Cafe', 'Holi Yoga', 'Растительное кафе, GF-опции', 'Студия йоги с растительным кафе.', 'Ежедневно 09:00-21:00', '', 'Малая Ордынка, 19', 'Holi Yoga Cafe Moscow', '1 ч');
+add('gf_opt', 55.76327, 37.59337, 'Raw to Go Kitchen', 'Raw to Go', 'Raw-кухня, GF-опции', 'Raw-вегетарианская кухня на Патриарших.', 'Ежедневно 10:00-22:00', '', 'Большой Патриарший пер., 12', 'Raw to Go Kitchen Moscow', '1 ч');
+add('gf_opt', 55.7242, 37.59593, '8oz', '8oz', 'GF-пицца из дровяной печи', 'В Парке Горького. Итальянская + тайская кухня. Работает круглогодично.', 'Пн-Чт,Вс 11:00-24:00', 'Общая печь', 'Крымский Вал, 9 стр.21 (Парк Горького)', '8oz Gorky Park', '1.5 ч');
+add('gf_opt', 55.74156, 37.65993, 'Method', 'Method bar', 'Крафт-бар с GF-опциями', 'Dog-friendly, арт-кластер Смена 2.0. Zoon 4.9★.', 'Пн-Чт,Вс 14:00-24:00, Пт-Сб 14:00-02:00', '', 'Товарищеский пер., 4 стр.5', 'Method bar Moscow', '2 ч');
+add('gf_opt', 55.77246, 37.60998, 'Loving Hut', 'Loving Hut', 'Веган, GF-позиции маркированы', 'Веганское кафе. ⚠️ Адрес у 2GIS числится как Рождественка 6/9/20 — уточнить актуальность.', 'Ежедневно 10:00-00:00', 'NEED_VERIFY адрес', 'Садовая-Каретная, 20с1', 'Loving Hut Moscow', '1 ч');
+add('gf_opt', 55.76355, 37.54893, 'Groot кафе-лаборатория', 'Groot', 'Веган/сыроедческое, GF', 'Сыроедческое веган-кафе.', 'Ежедневно 09:00-21:00', '', '2-я Звенигородская, 12с15', 'Groot кафе Moscow', '1 ч');
+add('gf_opt', 55.76797, 37.55875, 'Sabor de la Vida', 'Sabor de la Vida', 'Средиземноморская, GF-меню', 'TripAdvisor ★4.9, #1 ресторан Москвы. Mediterranean.', 'Ежедневно', '', 'ул. 1905 Года, 10/1', 'Sabor de la Vida Moscow', '2 ч');
+add('gf_opt', 55.77861, 37.5875, 'Boston Seafood & Bar', 'Boston Seafood', 'GF-атрибут в TA', 'Морепродукты с GF-опциями. TA ★4.3 #36.', 'Ежедневно', '', 'Лесная ул., 7 (White Gardens)', 'Boston Seafood Bar Moscow', '1.5 ч');
+
+// ═══ RISKY / UNSAFE — не рекомендуется для целиакии — 12 мест ═══
+
+add('gf_risky', 55.74775, 37.56688, 'Khachapuri', 'Khachapuri', '❌ UNSAFE — персонал не знает что такое глютен', 'Целиак оставил 1★ отзыв на FMGF: менеджер не знает что такое глютен, нет dedicated fryer. НЕ рекомендуется.', 'Ежедневно', 'ОТРАВЛЕНИЕ целиака возможно', 'Украинский бульвар, 7', 'Khachapuri Ukrainsky bulvar', '');
+add('gf_risky', 55.76158, 37.62041, 'il Forno (Неглинная)', 'il Forno', 'Итальянская кухня — CC-риск', 'GF-паста в общей воде, общая кухня. Высокий CC-риск.', 'Ежедневно', 'Общая кухня для пасты', 'ул. Неглинная, 8/10', 'il Forno Neglinnaya', '1.5 ч');
+add('gf_risky', 55.75239, 37.56711, 'il Forno (Кутузовский)', 'il Forno', 'Итальянская кухня — CC-риск', 'Вторая точка. Те же риски.', 'Ежедневно', 'Общая кухня для пасты', 'Кутузовский пр., 2/1с6', 'il Forno Kutuzovsky', '1.5 ч');
+add('gf_risky', 55.68378, 37.58225, 'Пекарня Печорин (Новочерёмушкинская)', 'Пекарня Печорин', 'GF-багет в пшеничной пекарне — CC критично', 'GF-багет на рисовой муке рядом с пшеничным производством. ⚠️ Критично для целиака.', 'Ежедневно', 'Пшеничное производство рядом', 'ул. Новочерёмушкинская, 17', 'Пекарня Печорин Новочерёмушкинская', '');
+add('gf_risky', 55.72355, 37.61117, 'Пекарня Печорин (Шаболовка)', 'Пекарня Печорин', 'GF-багет — CC критично', 'Те же риски.', 'Ежедневно', 'Пшеничное производство рядом', 'ул. Шаболовка, 19', 'Пекарня Печорин Шаболовка', '');
+add('gf_risky', 55.68395, 37.55057, 'Пекарня Печорин (Вавилова)', 'Пекарня Печорин', 'GF-багет — CC критично', 'Те же риски.', 'Ежедневно', 'Пшеничное производство рядом', 'ул. Вавилова, 64/1с1', 'Пекарня Печорин Вавилова', '');
+add('gf_risky', 55.76927, 37.57272, 'Пекарня Печорин (М. Грузинская)', 'Пекарня Печорин', 'GF-багет — CC критично', 'Те же риски.', 'Ежедневно', 'Пшеничное производство рядом', 'Малая Грузинская, 44/30с1', 'Пекарня Печорин Малая Грузинская', '');
+add('gf_risky', 55.76219, 37.62259, 'Джаганнат (Кузнецкий мост)', 'Jagannath', 'Веган с мучной выпечкой — нет GF-маркировки', 'Вегетарианская сеть. Многие блюда натурально без глютена, но мучная выпечка рядом и нет раздельной кухни.', 'Ежедневно', 'Нет GF-маркировки', 'Кузнецкий мост, 11', 'Jagannath Kuznetsky Most', '1 ч');
+add('gf_risky', 55.75865, 37.65723, 'Джаганнат (Земляной вал)', 'Jagannath', 'Веган — нет GF-маркировки', 'Те же риски.', 'Ежедневно', 'Нет GF-маркировки', 'Земляной вал, 24/30', 'Jagannath Zemlyanoy val', '1 ч');
+add('gf_risky', 55.77501, 37.58321, 'Джаганнат (Грузинский вал)', 'Jagannath', 'Веган — нет GF-маркировки', 'Те же риски.', 'Ежедневно', 'Нет GF-маркировки', 'Грузинский вал, 28/45', 'Jagannath Gruzinsky val', '1 ч');
+add('gf_risky', 55.78013, 37.63259, 'Джаганнат (пр. Мира)', 'Jagannath', 'Веган — нет GF-маркировки', 'Те же риски.', 'Ежедневно', 'Нет GF-маркировки', 'просп. Мира, 31', 'Jagannath Prospekt Mira', '1 ч');
+add('gf_risky', 55.75761, 37.61854, 'La Bottega Siciliana', 'La Bottega Siciliana', 'Итальянская — CC-риск на pasta-кухне', 'Адаптируют GF-пасту, но pasta-кухня = высокий CC.', 'Ежедневно', 'Общая pasta-кухня', 'Охотный ряд, 2', 'La Bottega Siciliana Moscow', '1.5 ч');
+add('gf_risky', 55.7469, 37.6548, 'Taverna "Dyadya Geralt"', 'Dyadya Geralt', 'Witcher-тематика — GF не упомянут', 'Таверна с Witcher-тематикой. GF не подтверждён явно.', 'Ежедневно', 'GF не подтверждён', 'Земляной Вал, 58', 'Dyadya Geralt Moscow', '1.5 ч');
+
+
+</script>
+</body>
+</html>
