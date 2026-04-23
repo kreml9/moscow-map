@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Москва GF Map + Photos</title>
+<title>Москва GF Map</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -12,19 +12,9 @@
   #map { height: 100vh; width: 100%; }
 
   .leaflet-popup-content-wrapper { border-radius: 12px !important; padding: 0 !important; overflow: hidden; }
-  .leaflet-popup-content { margin: 0 !important; width: min(340px, calc(100vw - 60px)) !important; }
+  .leaflet-popup-content { margin: 0 !important; width: min(360px, calc(100vw - 60px)) !important; }
 
-  .photo-gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; background: #111; height: 220px; }
-  .photo-gallery::-webkit-scrollbar { height: 6px; }
-  .photo-gallery::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.5); border-radius: 3px; }
-  .photo-gallery img { scroll-snap-align: start; height: 220px; min-width: 240px; max-width: 400px; object-fit: cover; flex-shrink: 0; cursor: pointer; transition: opacity 0.15s; background: #222; }
-  .photo-gallery img:hover { opacity: 0.85; }
-  .photo-loading { height: 220px; display: flex; align-items: center; justify-content: center; background: #1a1a2e; color: #888; font-size: 14px; width: 100%; }
-  .photo-empty { height: 80px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: #99a; font-size: 13px; width: 100%; flex-direction: column; gap: 6px; }
-  .photo-empty a { color: #60a5fa; text-decoration: none; font-size: 13px; }
-  .photo-empty a:hover { text-decoration: underline; }
-  .photo-count { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); color: white; font-size: 11px; padding: 2px 8px; border-radius: 10px; pointer-events: none; z-index: 10; }
-
+  .popup-map { display: block; width: 100%; height: 200px; border: 0; }
   .popup-body { padding: 12px 14px 14px; }
   .popup-name { font-weight: 700; font-size: 15px; line-height: 1.3; }
   .popup-kr { font-weight: 400; font-size: 13px; color: #666; }
@@ -34,8 +24,13 @@
   .popup-warn { color: #dc2626; font-size: 12px; margin-top: 2px; }
   .popup-addr { color: #999; font-size: 11px; margin-top: 4px; }
   .popup-dur { color: #7c3aed; font-size: 12px; margin-top: 2px; }
-  .popup-naver { display: inline-block; margin-top: 8px; padding: 5px 12px; background: #4285F4; color: white; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 600; }
-  .popup-naver:hover { background: #3367d6; }
+
+  .popup-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eee; }
+  .popup-btn { display: inline-block; padding: 7px 12px; border-radius: 7px; font-size: 12px; font-weight: 600; text-decoration: none; transition: background 0.15s; }
+  .popup-btn-primary { background: #4285F4; color: white; flex: 1 1 100%; text-align: center; padding: 9px 12px; font-size: 13px; }
+  .popup-btn-primary:hover { background: #3367d6; }
+  .popup-btn-secondary { background: #f0f4f8; color: #1f2937; flex: 1 1 auto; text-align: center; }
+  .popup-btn-secondary:hover { background: #e2e8f0; }
 
   .legend { background: white; padding: 10px 14px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.15); font-size: 13px; max-height: 65vh; overflow-y: auto; }
   .legend-title { font-weight: 700; font-size: 15px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
@@ -48,42 +43,19 @@
   .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 
   @media (max-width: 600px) {
-    .legend { max-height: 50vh; padding: 8px 10px; font-size: 12px; max-width: 200px; }
+    .legend { max-height: 50vh; padding: 8px 10px; font-size: 12px; max-width: 220px; }
     .legend-toggle { display: inline-block; }
     .filter-btn { padding: 6px 0; min-height: 32px; }
     .dot { width: 12px; height: 12px; }
     .popup-body { padding: 10px 12px 12px; }
     .popup-name { font-size: 14px; }
     .popup-info { font-size: 12px; }
-    .fs-nav { width: 44px; height: 60px; font-size: 28px; }
-    .fs-prev { left: 6px; }
-    .fs-next { right: 6px; }
-    .fs-close { top: 10px; right: 12px; font-size: 28px; }
-    .photo-gallery { height: 180px; }
-    .photo-gallery img { height: 180px; min-width: 200px; }
+    .popup-map { height: 170px; }
   }
-
-  .fullscreen-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 10000; align-items: center; justify-content: center; flex-direction: column; }
-  .fullscreen-overlay.active { display: flex; }
-  .fullscreen-overlay img { max-width: 92vw; max-height: 85vh; object-fit: contain; border-radius: 4px; user-select: none; }
-  .fs-counter { color: rgba(255,255,255,0.7); font-size: 14px; margin-top: 12px; }
-  .fs-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,0.15); border: none; color: white; font-size: 36px; width: 50px; height: 70px; cursor: pointer; border-radius: 8px; transition: background 0.15s; z-index: 10001; }
-  .fs-nav:hover { background: rgba(255,255,255,0.3); }
-  .fs-prev { left: 16px; }
-  .fs-next { right: 16px; }
-  .fs-close { position: absolute; top: 16px; right: 20px; background: none; border: none; color: rgba(255,255,255,0.7); font-size: 32px; cursor: pointer; z-index: 10001; }
-  .fs-close:hover { color: white; }
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div class="fullscreen-overlay" id="fs" onclick="if(event.target===this)closeFs()">
-  <button class="fs-close" onclick="closeFs()">✕</button>
-  <button class="fs-nav fs-prev" onclick="event.stopPropagation();fsNav(-1)">‹</button>
-  <img id="fs-img">
-  <button class="fs-nav fs-next" onclick="event.stopPropagation();fsNav(1)">›</button>
-  <div class="fs-counter" id="fs-counter"></div>
-</div>
 
 <script>
 const map = L.map('map').setView([55.7558, 37.6176], 11);
@@ -115,117 +87,21 @@ function mkIcon(color, emoji) {
   });
 }
 
-const photoCache = {};
-
-async function fetchPhotos(lat, lng, name, searchQuery, krName) {
-  const key = searchQuery || name;
-  if (photoCache[key]) return photoCache[key];
-
-  const urls = [];
-  const seen = new Set();
-
-  const junk = /\b(map|logo|icon|diagram|plan|stamp|flag|seal|coat.of.arms|signing|certificate|svg|ticket|layout|floor.plan|route|schema|emblem|badge)\b/i;
-
-  function parse(data) {
-    if (!data.query || !data.query.pages) return;
-    Object.values(data.query.pages).forEach(p => {
-      if (p.imageinfo) {
-        const ii = p.imageinfo[0];
-        const title = p.title || '';
-        const isJunk = junk.test(title) || ii.mime === 'image/svg+xml' || (ii.thumburl && ii.thumburl.includes('.svg'));
-        if (ii.mime && ii.mime.startsWith('image/') && ii.thumburl && !seen.has(ii.thumburl) && !isJunk) {
-          seen.add(ii.thumburl);
-          urls.push({ thumb: ii.thumburl, full: ii.url });
-        }
-      }
-    });
-  }
-
-  async function search(query, limit) {
-    try {
-      const q = encodeURIComponent(query);
-      const r = await fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${q}&gsrlimit=${limit}&gsrnamespace=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=200&format=json&origin=*`);
-      return await r.json();
-    } catch(e) { return {}; }
-  }
-
-  const promises = [search(searchQuery || name, 12)];
-  if (krName) promises.push(search(krName, 8));
-  promises.push(fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat}|${lng}&ggsradius=500&ggslimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=200&format=json&origin=*`).then(r=>r.json()).catch(()=>({})));
-
-  const results = await Promise.all(promises);
-  results.forEach(d => parse(d));
-
-  photoCache[key] = urls.slice(0, 12);
-  return photoCache[key];
-}
-
-let fsPhotos = [];
-let fsIndex = 0;
-
-function openFull(url) {
-  const gallery = document.querySelector('.photo-gallery');
-  if (gallery) {
-    fsPhotos = Array.from(gallery.querySelectorAll('img')).map(img => {
-      const onclick = img.getAttribute('onclick') || '';
-      const match = onclick.match(/openFull\('([^']+)'\)/);
-      return match ? match[1] : img.src;
-    });
-    fsIndex = fsPhotos.indexOf(url);
-    if (fsIndex === -1) fsIndex = 0;
-  } else {
-    fsPhotos = [url];
-    fsIndex = 0;
-  }
-  showFsPhoto();
-  document.getElementById('fs').classList.add('active');
-}
-
-function showFsPhoto() {
-  document.getElementById('fs-img').src = fsPhotos[fsIndex];
-  document.getElementById('fs-counter').textContent = `${fsIndex + 1} / ${fsPhotos.length}  ←→`;
-}
-
-function fsNav(dir) {
-  fsIndex = (fsIndex + dir + fsPhotos.length) % fsPhotos.length;
-  showFsPhoto();
-}
-
-function closeFs() {
-  document.getElementById('fs').classList.remove('active');
-}
-
-document.addEventListener('keydown', (e) => {
-  const fs = document.getElementById('fs');
-  if (!fs.classList.contains('active')) return;
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); fsNav(1); }
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); fsNav(-1); }
-  else if (e.key === 'Escape') { closeFs(); }
-});
-
 function add(cat, lat, lng, name, kr, type, info, hours, warn, addr, search, dur) {
   const ic = mkIcon(C[cat], CAT[cat].e);
   const marker = L.marker([lat, lng], {icon: ic}).addTo(layers[cat]);
-  const sq = search || name;
 
-  marker.on('mouseover', () => { fetchPhotos(lat, lng, name, sq, kr); });
-
-  marker.on('click', async function() {
-    marker.unbindPopup();
-    marker.bindPopup(`<div class="photo-loading">📷 Загрузка...</div>`, {maxWidth: 340, minWidth: 340}).openPopup();
-
-    const photos = await fetchPhotos(lat, lng, name, sq, kr);
+  marker.on('click', function() {
+    const queryBase = search || (name + (addr ? ' ' + addr : ''));
+    const gQuery = encodeURIComponent(queryBase + ' Москва');
+    const gPlaceUrl = `https://www.google.com/maps/search/?api=1&query=${gQuery}`;
+    const gPhotosUrl = `https://www.google.com/search?q=${gQuery}&tbm=isch`;
+    const yandexUrl = `https://yandex.ru/maps/?text=${gQuery}`;
+    const embedUrl = `https://maps.google.com/maps?q=${gQuery}&z=17&output=embed`;
+    const safeAddr = (addr || '').replace(/'/g, "\\'");
 
     let html = '';
-    if (photos.length > 0) {
-      html += `<div style="position:relative"><div class="photo-gallery">`;
-      photos.forEach(p => {
-        html += `<img src="${p.thumb}" decoding="async" onclick="event.stopPropagation();openFull('${p.full}')" alt="photo">`;
-      });
-      html += `</div><div class="photo-count">${photos.length} фото — свайп →</div></div>`;
-    } else {
-      html += `<div class="photo-empty">📷 Фото в открытых источниках нет</div>`;
-    }
+    html += `<iframe class="popup-map" loading="lazy" src="${embedUrl}" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
     html += `<div class="popup-body">`;
     html += `<div class="popup-name">${CAT[cat].e} ${name} <span class="popup-kr">${kr||''}</span></div>`;
     html += `<div class="popup-type">${type}</div>`;
@@ -233,12 +109,15 @@ function add(cat, lat, lng, name, kr, type, info, hours, warn, addr, search, dur
     if (hours) html += `<div class="popup-hours">🕐 ${hours}</div>`;
     if (dur) html += `<div class="popup-dur">⏱️ ${dur}</div>`;
     if (warn) html += `<div class="popup-warn">⚠️ ${warn}</div>`;
-    if (addr) html += `<div class="popup-addr" style="cursor:pointer" onclick="navigator.clipboard.writeText('${addr}');this.innerHTML='✅ Скопировано!';setTimeout(()=>this.innerHTML='📍 ${addr}',1500)">📍 ${addr}</div>`;
-    html += `<a class="popup-naver" href="https://www.google.com/maps/search/${encodeURIComponent(name + ', ' + (addr||'') + ', Москва')}" target="_blank">🗺️ Открыть в Google Maps</a>`;
-    html += `</div>`;
+    if (addr) html += `<div class="popup-addr" style="cursor:pointer" onclick="navigator.clipboard.writeText('${safeAddr}');this.innerHTML='✅ Скопировано!';setTimeout(()=>this.innerHTML='📍 ${safeAddr}',1500)">📍 ${addr}</div>`;
+    html += `<div class="popup-actions">`;
+    html += `<a class="popup-btn popup-btn-primary" href="${gPlaceUrl}" target="_blank" rel="noopener">📷 Фото и отзывы в Google Maps</a>`;
+    html += `<a class="popup-btn popup-btn-secondary" href="${gPhotosUrl}" target="_blank" rel="noopener">🔍 Все фото Google</a>`;
+    html += `<a class="popup-btn popup-btn-secondary" href="${yandexUrl}" target="_blank" rel="noopener">🗺️ Яндекс Карты</a>`;
+    html += `</div></div>`;
 
-    marker.getPopup().setContent(html);
-    marker.getPopup().update();
+    marker.unbindPopup();
+    marker.bindPopup(html, {maxWidth: 360, minWidth: 360}).openPopup();
   });
 }
 
@@ -248,7 +127,7 @@ legend.onAdd = () => {
   const isMobile = window.innerWidth <= 600;
   const collapsed = isMobile ? ' collapsed' : '';
   const arrow = isMobile ? '▶' : '▼';
-  let html = `<div class="legend-title">🇷🇺 Москва GF <button class="legend-toggle" onclick="toggleLegend()">${arrow}</button></div><div class="legend-body${collapsed}" id="legend-body"><div style="font-size:11px;color:#888;margin-bottom:8px">Клик → фото + детали<br>Свайп → ещё фото<br>Клик адрес → копировать</div>`;
+  let html = `<div class="legend-title">🇷🇺 Москва GF <button class="legend-toggle" onclick="toggleLegend()">${arrow}</button></div><div class="legend-body${collapsed}" id="legend-body"><div style="font-size:11px;color:#888;margin-bottom:8px">Клик на маркер → карта + детали<br>Кнопки → фото и отзывы<br>Клик адрес → копировать</div>`;
   Object.entries(CAT).forEach(([k, v]) => {
     html += `<div class="filter-btn" id="fb-${k}" onclick="toggle('${k}')"><span class="dot" style="background:${C[k]}"></span>${v.n}</div>`;
   });
@@ -271,23 +150,6 @@ window.toggleLegend = function() {
   btn.textContent = body.classList.contains('collapsed') ? '▶' : '▼';
 };
 
-(function() {
-  const fsEl = document.getElementById('fs');
-  let touchStartX = 0;
-  let touchStartY = 0;
-  fsEl.addEventListener('touchstart', function(e) {
-    touchStartX = e.changedTouches[0].screenX;
-    touchStartY = e.changedTouches[0].screenY;
-  }, {passive: true});
-  fsEl.addEventListener('touchend', function(e) {
-    const dx = e.changedTouches[0].screenX - touchStartX;
-    const dy = e.changedTouches[0].screenY - touchStartY;
-    if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx)) return;
-    if (dx < 0) fsNav(1);
-    else fsNav(-1);
-  }, {passive: true});
-})();
-
 // === МЕСТА ===
 
 // ═══ DED_100 (100% dedicated GF, сертифицированные) — 8 мест ═══
@@ -301,7 +163,7 @@ add('gf_ded', 55.749882, 37.537864, 'Marimelkón (Москва-Сити)', 'Mari
 add('gf_ded', 55.692694, 37.574469, 'Лён & Гречка (60-летия Октября)', 'Лён и Гречка', '100% GF хлеб из зелёной гречки', 'GF-хлеб из зелёной гречки, экспортируется в Великобританию. Яндекс 4.5★/152 отзыва. Вход со стороны Черемушкинского проезда.', 'Ежедневно 10:00-20:00', '', 'просп. 60-летия Октября, 10А, Москва', 'Лён и Гречка Академическая', '30-45 мин');
 add('gf_ded', 55.727436, 37.567672, 'Лён & Гречка (Усачевский рынок)', 'Лён и Гречка', '100% GF хлеб', 'Вторая точка на рынке. ⚠️ рейтинг 3.7★ — есть жалобы на качество.', 'Пн-Чт,Вс 08:00-22:00, Пт-Сб 08:00-23:00', 'Рейтинг 3.7 — жалобы на качество', 'Усачевский рынок, ул. Усачева 26', 'Лен Гречка Усачевский рынок', '30 мин');
 
-// ═══ OPT — GF-опции верифицированные — 45 мест ═══
+// ═══ OPT — GF-опции верифицированные — 44 мест ═══
 
 // Премиум-тир (где целиаки ели безопасно)
 add('gf_opt', 55.761944, 37.611906, 'КМ 20', 'KM20', 'Единственное в Москве с полным GF-меню', 'Пицца, паста, бургеры, десерты — всё GF с пометками. Ресторан на 3 этаже концепт-стора. Высокий чек ~3000+ ₽.', 'Ежедневно 11:00-23:00', '', 'Столешников пер., 2с1 (3 этаж)', 'KM20 Столешников', '1.5-2 ч');
@@ -357,7 +219,7 @@ add('gf_opt', 55.76355, 37.54893, 'Groot кафе-лаборатория', 'Groo
 add('gf_opt', 55.76797, 37.55875, 'Sabor de la Vida', 'Sabor de la Vida', 'Средиземноморская, GF-меню', 'TripAdvisor ★4.9, #1 ресторан Москвы. Mediterranean.', 'Ежедневно', '', 'ул. 1905 Года, 10/1', 'Sabor de la Vida Moscow', '2 ч');
 add('gf_opt', 55.77861, 37.5875, 'Boston Seafood & Bar', 'Boston Seafood', 'GF-атрибут в TA', 'Морепродукты с GF-опциями. TA ★4.3 #36.', 'Ежедневно', '', 'Лесная ул., 7 (White Gardens)', 'Boston Seafood Bar Moscow', '1.5 ч');
 
-// ═══ RISKY / UNSAFE — не рекомендуется для целиакии — 12 мест ═══
+// ═══ RISKY / UNSAFE — не рекомендуется для целиакии — 13 мест ═══
 
 add('gf_risky', 55.74775, 37.56688, 'Khachapuri', 'Khachapuri', '❌ UNSAFE — персонал не знает что такое глютен', 'Целиак оставил 1★ отзыв на FMGF: менеджер не знает что такое глютен, нет dedicated fryer. НЕ рекомендуется.', 'Ежедневно', 'ОТРАВЛЕНИЕ целиака возможно', 'Украинский бульвар, 7', 'Khachapuri Ukrainsky bulvar', '');
 add('gf_risky', 55.76158, 37.62041, 'il Forno (Неглинная)', 'il Forno', 'Итальянская кухня — CC-риск', 'GF-паста в общей воде, общая кухня. Высокий CC-риск.', 'Ежедневно', 'Общая кухня для пасты', 'ул. Неглинная, 8/10', 'il Forno Neglinnaya', '1.5 ч');
@@ -372,8 +234,6 @@ add('gf_risky', 55.77501, 37.58321, 'Джаганнат (Грузинский в
 add('gf_risky', 55.78013, 37.63259, 'Джаганнат (пр. Мира)', 'Jagannath', 'Веган — нет GF-маркировки', 'Те же риски.', 'Ежедневно', 'Нет GF-маркировки', 'просп. Мира, 31', 'Jagannath Prospekt Mira', '1 ч');
 add('gf_risky', 55.75761, 37.61854, 'La Bottega Siciliana', 'La Bottega Siciliana', 'Итальянская — CC-риск на pasta-кухне', 'Адаптируют GF-пасту, но pasta-кухня = высокий CC.', 'Ежедневно', 'Общая pasta-кухня', 'Охотный ряд, 2', 'La Bottega Siciliana Moscow', '1.5 ч');
 add('gf_risky', 55.7469, 37.6548, 'Taverna "Dyadya Geralt"', 'Dyadya Geralt', 'Witcher-тематика — GF не упомянут', 'Таверна с Witcher-тематикой. GF не подтверждён явно.', 'Ежедневно', 'GF не подтверждён', 'Земляной Вал, 58', 'Dyadya Geralt Moscow', '1.5 ч');
-
-
 </script>
 </body>
 </html>
